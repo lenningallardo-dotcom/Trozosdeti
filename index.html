@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trozos de ti - Experiencia Dinámica</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display&family=Inter&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; background:#0f0f0f; color:#eaeaea; font-family:'Inter', sans-serif; text-align:center; }
+        .container { max-width:700px; margin:auto; padding:20px; }
+        h1 { font-family:'Playfair Display', serif; margin-bottom:5px; }
+        .text { white-space:pre-line; text-align:left; margin-top:20px; line-height:1.6; opacity:0; transform: translateY(10px); transition: opacity 0.4s ease, transform 0.4s ease; }
+        .text.show { opacity:1; transform: translateY(0); }
+        button { margin:10px; padding:10px 20px; background:none; border:1px solid white; color:white; cursor:pointer; transition: background 0.2s; font-family: inherit; }
+        button:hover { background:rgba(255,255,255,0.1); }
+        textarea { width:100%; padding:10px; margin-top:10px; background:#1a1a1a; color:white; border:1px solid #333; resize:vertical; border-radius: 5px; }
+        .hidden { display:none; }
+        .comment { border-top:1px solid #333; margin-top:10px; padding-top:10px; text-align:left; word-break:break-word; opacity:0; transform: translateY(10px); transition: opacity 0.4s ease, transform 0.4s ease; font-size: 0.95em; color: #ccc; }
+        .comment.show { opacity:1; transform: translateY(0); }
+        .notice { opacity:0.6; font-size:0.85em; margin-top:15px; font-style: italic; }
+        .nav { margin-top:20px; }
+        .progress-container { width:100%; background:#333; height:8px; border-radius:4px; overflow:hidden; margin:20px 0; }
+        .progress-bar { height:100%; background:#fff; width:0%; transition: width 0.5s ease; }
+        .card { background:#1a1a1a; padding:30px; margin:20px 0; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,0.5); opacity:0; transform: translateY(20px); transition: opacity 0.5s ease, transform 0.5s ease; }
+        .card.show { opacity:1; transform: translateY(0); }
+    </style>
+</head>
+<body>
+
+<main class="container" id="login">
+    <h1>Trozos de ti</h1>
+    <p>Este espacio es anónimo. Puedes sentir sin explicar quién eres.</p>
+    <button id="btnEnter">Entrar</button>
+</main>
+
+<main class="container hidden" id="app">
+    <nav class="nav">
+        <button id="btnDiario">Tu proceso</button>
+        <button id="btnHistoria">Mi historia (enero-abril)</button>
+    </nav>
+
+    <div class="progress-container">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <div class="card" id="card">
+        <h1 id="dayTitle"></h1>
+        <div class="text" id="content"></div>
+        <button id="nextBtn">Continuar</button>
+        <div class="notice" id="notice"></div>
+    </div>
+
+    <section aria-label="Comentarios" style="margin-top: 50px;">
+        <h3>Lo que otros sintieron aquí</h3>
+        <p style="opacity:0.6;font-size:0.9em">Aquí nadie sabe quién eres… escribe lo que no dirías en otro lugar.</p>
+        <textarea id="commentInput" rows="3" placeholder="Escribe lo que sentiste..."></textarea>
+        <button id="btnSendComment">Compartir</button>
+        <div id="comments"></div>
+    </section>
+</main>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js";
+    import { getFirestore, collection, addDoc, query, where, orderBy, limit, onSnapshot } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyBI5Q845M6VbdZ_UQS2NjXouPSnk3SO-fU",
+        authDomain: "trozosdeti-c6ec0.firebaseapp.com",
+        projectId: "trozosdeti-c6ec0",
+        storageBucket: "trozosdeti-c6ec0.firebasestorage.app",
+        messagingSenderId: "312765377911",
+        appId: "1:312765377911:web:26d6bf2cd608bf61950572"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const historiaText = `Esto no es para que lo entiendas… es para que veas si algo de esto también es tuyo.\n\nEnero. Me fui… pero seguía ahí.\nFebrero. Entendí que dolía más quedarme que soltar.\nMarzo. Me enfrenté a mí.\nAbril. Sigo aquí, más mío que antes.`;
+
+    const entries = [
+        /* ENERO */
+        { date:"1 de enero", short:`Hoy empezó algo… aunque no sé qué.`, full:`Hoy empezó algo… aunque no sé qué.\n\nNo sé si es un final o el principio de algo que todavía no entiendo.\n\nSolo sé que ya no es lo mismo.` },
+        { date:"3 de enero", short:`Sigo pensando en ti.`, full:`Sigo pensando en ti.\n\nEn lo que éramos.\nEn lo que creí que éramos.\n\nY en todo lo que nunca fuimos.` },
+        { date:"6 de enero", short:`Hoy dolió más de lo esperado.`, full:`Hoy dolió más de lo esperado.\n\nNo por lo que pasó hoy… sino por todo lo que vengo acumulando.` },
+        { date:"10 de enero", short:`Me descubrí buscándote.`, full:`Me descubrí buscándote sin querer.\n\nEn canciones.\nEn lugares.\nEn otras personas.\n\nY eso… me rompió un poco más.` },
+        /* FEBRERO */
+        { date:"2 de febrero", short:`Algo empezó a cambiar.`, full:`Algo empezó a cambiar.\n\nYa no te idealizo tanto.\nYa no justifico todo.\n\nY eso duele distinto.` },
+        { date:"5 de febrero", short:`Hoy entendí algo incómodo.`, full:`Hoy entendí algo incómodo.\n\nNo todo fue culpa tuya.\n\nY aceptar mi parte… es más difícil de lo que pensé.` },
+        { date:"9 de febrero", short:`Te solté un poco.`, full:`Hoy te solté un poco.\n\nNo completamente.\nNo para siempre.\n\nPero lo suficiente para respirar.` },
+        { date:"14 de febrero", short:`Hoy pesa.`, full:`Hoy pesa.\n\nNo por estar solo… sino por recordar lo que se sentía no estarlo.` },
+        /* MARZO */
+        { date:"3 de marzo", short:`Me enfrenté a mí.`, full:`Me enfrenté a mí.\n\nA lo que permití.\nA lo que ignoré.\nA lo que callé.\n\nY no fue fácil mirarme así.` },
+        { date:"8 de marzo", short:`Hoy no te extrañé tanto.`, full:`Hoy no te extrañé tanto.\n\nY eso… me dio miedo.\n\nPorque no sé si estoy sanando… o empezando a olvidar.` },
+        { date:"15 de marzo", short:`Estoy cambiando.`, full:`Estoy cambiando.\n\nYa no reacciono igual.\nYa no espero lo mismo.\n\nY eso me aleja de lo que fui contigo.` },
+        { date:"22 de marzo", short:`Hoy entendí el cierre.`, full:`Hoy entendí que el cierre no siempre es una conversación.\n\nA veces es silencio.\nY seguir igual.` },
+        /* ABRIL */
+        { date:"1 de abril", short:`Sigo aquí.`, full:`Sigo aquí.\n\nNo completo.\nNo cerrado.\n\nPero más consciente de mí.` },
+        { date:"5 de abril", short:`Ya no duele igual.`, full:`Ya no duele igual.\n\nNo porque no importe… sino porque aprendí a sostenerlo.` },
+        { date:"10 de abril", short:`Hoy elegí distinto.`, full:`Hoy elegí distinto.\n\nNo respondí.\nNo busqué.\nNo volví.\n\nY eso… es nuevo en mí.` },
+        { date:"15 de abril", short:`Ya no eres el centro.`, full:`Ya no eres el centro de todo.\n\nSigues siendo parte… pero ya no defines lo que soy.` },
+        { date:"20 de abril", short:`Gracias… aunque duela.`, full:`Gracias…\n\nPor lo que fue.\nPor lo que dolió.\nPor lo que me obligó a ver.\n\nNo lo cambiaría… aunque aún duela.` }
+    ];
+
+    let day = 0;
+    let unlockedFull = false;
+    let mode = 'diario';
+    let unsubscribe = null;
+
+    const contentEl = document.getElementById('content');
+    const cardEl = document.getElementById('card');
+
+    function updateProgress() {
+        const percent = ((day + 1) / entries.length) * 100;
+        document.getElementById('progressBar').style.width = percent + '%';
+    }
+
+    function render() {
+        contentEl.classList.remove('show');
+        setTimeout(() => {
+            if (mode === 'historia') {
+                document.getElementById('dayTitle').innerText = "Mi historia";
+                contentEl.textContent = historiaText;
+                document.getElementById('nextBtn').style.display = 'none';
+                document.getElementById('notice').innerText = "Esto ya pasó… pero aún vive en mí.";
+            } else {
+                const entry = entries[day];
+                document.getElementById('dayTitle').innerText = entry.date;
+                contentEl.textContent = unlockedFull ? entry.full : entry.short;
+                document.getElementById('nextBtn').style.display = 'inline-block';
+                document.getElementById('nextBtn').innerText = unlockedFull ? "Siguiente día" : "Leer más";
+                document.getElementById('notice').innerText = "Ahora esto deja de ser mío… y empieza a ser tuyo.";
+            }
+            contentEl.classList.add('show');
+            cardEl.classList.add('show');
+            updateProgress();
+        }, 150);
+    }
+
+    function setupRealtimeComments() {
+        if (unsubscribe) unsubscribe();
+        const container = document.getElementById('comments');
+        const q = query(
+            collection(db, "comments"),
+            where('day', '==', mode === 'diario' ? day : -1),
+            orderBy('date', 'desc'),
+            limit(15)
+        );
+
+        unsubscribe = onSnapshot(q, (snapshot) => {
+            container.innerHTML = "";
+            snapshot.forEach((doc, i) => {
+                const c = doc.data();
+                const div = document.createElement('div');
+                div.className = 'comment';
+                div.textContent = c.text;
+                container.appendChild(div);
+                setTimeout(() => div.classList.add('show'), i * 50);
+            });
+        });
+    }
+
+    // Eventos de botones
+    document.getElementById('btnEnter').onclick = () => {
+        localStorage.setItem('anon', 'true');
+        document.getElementById('login').classList.add('hidden');
+        document.getElementById('app').classList.remove('hidden');
+        day = parseInt(localStorage.getItem('day')) || 0;
+        render();
+        setupRealtimeComments();
+    };
+
+    document.getElementById('btnDiario').onclick = () => {
+        mode = 'diario';
+        unlockedFull = localStorage.getItem('full_' + day) === 'true';
+        render();
+        setupRealtimeComments();
+    };
+
+    document.getElementById('btnHistoria').onclick = () => {
+        mode = 'historia';
+        render();
+        setupRealtimeComments();
+    };
+
+    document.getElementById('nextBtn').onclick = () => {
+        if (!unlockedFull) {
+            unlockedFull = true;
+            localStorage.setItem('full_' + day, 'true');
+            render();
+        } else {
+            if (day < entries.length - 1) {
+                day++;
+                unlockedFull = false;
+                localStorage.setItem('day', day);
+                render();
+                setupRealtimeComments();
+            } else {
+                contentEl.textContent = "Has llegado al final del camino actual. Gracias por acompañarme.";
+                document.getElementById('nextBtn').style.display = 'none';
+            }
+        }
+    };
+
+    document.getElementById('btnSendComment').onclick = async () => {
+        const input = document.getElementById('commentInput');
+        const text = input.value.trim();
+        if (!text) return;
+        try {
+            await addDoc(collection(db, "comments"), {
+                day: mode === 'diario' ? day : -1,
+                text: text,
+                date: new Date()
+            });
+            input.value = "";
+        } catch (e) { console.error("Error Firebase:", e); }
+    };
+
+    if (localStorage.getItem('anon')) {
+        document.getElementById('btnEnter').click();
+    }
+</script>
+
+</body>
+</html>
